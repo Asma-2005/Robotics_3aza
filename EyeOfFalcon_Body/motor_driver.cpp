@@ -23,7 +23,7 @@ int MotorDriver::scaleDuty(int speed, bool invert, float trim, bool &forwardOut)
 
     forwardOut = (speed > 0);
     int mag = forwardOut ? speed : -speed;
-    int duty = (int)((float)mag * trim);
+    int duty = (int)((float)mag);
     if (duty > 255) duty = 255;
     if (duty < MIN_EFFECTIVE_PWM) duty = MIN_EFFECTIVE_PWM;
     return duty;
@@ -50,8 +50,8 @@ void MotorDriver::drive(int leftSpeed, int rightSpeed) {
 
     // Right motor: IN3 = D6 (Timer0 PWM), IN4 = D7 (digital)
     if (rightDuty == 0) {
-        digitalWrite(MOTOR_R_IN3, LOW);
-        digitalWrite(MOTOR_R_IN4, LOW);
+        digitalWrite(MOTOR_R_IN3, HIGH);
+        digitalWrite(MOTOR_R_IN4, HIGH);
     } else if (rightFwd) {
         digitalWrite(MOTOR_R_IN4, LOW);
         analogWrite(MOTOR_R_IN3, rightDuty);

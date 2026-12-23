@@ -82,7 +82,7 @@ bool SerialReceiver::parseLine(const char *line) {
 
     if (_latest.found) {
         const int midX = CAM_WIDTH / 2;
-        int err = ((cx - midX) * 100) / midX;
+        int err = ((midX - cx) * 100) / midX;
         if (err < -100) err = -100;
         if (err >  100) err =  100;
         _latest.errX = err;

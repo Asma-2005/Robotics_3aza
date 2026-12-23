@@ -44,10 +44,14 @@ private:
     RobotState    _state            = STATE_SCAN;
     int           _scanDir          = 1;     // +1 = right, -1 = left
     int           _lastKnownDir     = 1;     // Remember last side goal was seen on
+    int           _alignDir         = 1;     // +1 = pivot right, -1 = pivot left
     int           _confirmCount     = 0;
     int           _stopConfirmCount = 0;
     unsigned long _lastSeenMs       = 0;
     unsigned long _lastTelemetryMs  = 0;
+    unsigned long _alignEnterMs     = 0;
+    unsigned long _pulseStartMs     = 0;
+    bool          _pulseActive      = false;
 
     void enterState(RobotState next);
     void handleScan(const CamPacket &pkt, bool gotNewFrame);

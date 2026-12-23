@@ -48,6 +48,12 @@ void RobotController::enterState(RobotState next) {
         case STATE_ALIGN:
             _motors.stop();
             _turret.setStepIntervalMs(SERVO_TRACK_INTERVAL_MS);
+            _alignDir = _lastKnownDir;
+            _alignEnterMs = millis();
+            _pulseStartMs = _alignEnterMs;
+            _pulseActive = false;
+            // Center the camera straight ahead; chassis pulse-turns to face the goal.
+            _turret.setTargetRelDeg(0);
             // Red LED ON, Clear LED OFF when locked on goal
             _leds.show(true, false);
             break;
@@ -129,35 +135,56 @@ void RobotController::handleScan(const CamPacket &pkt, bool gotNewFrame) {
 }
 
 void RobotController::handleAlign(const CamPacket &pkt, bool gotNewFrame, unsigned long nowMs) {
-    if (nowMs - _lastSeenMs > LOST_TIMEOUT_MS) {
+    // Safety timeout: if chassis still can't face the target, re-scan.
+    if (nowMs - _alignEnterMs > ALIGN_TIMEOUT_MS) {
+        _motors.stop();
         enterState(STATE_SCAN);
         return;
     }
 
-    if (gotNewFrame && pkt.found) {
-        trackCameraOnTarget(pkt);
-    }
-
-    int camRelDeg = _turret.getRelAngleDeg();
-    int frameDeg  = pkt.found ? (int)(((float)pkt.errX * (CAM_HFOV_DEG * 0.5f)) / 100.0f) : 0;
-    int totalDeg  = camRelDeg + frameDeg;
-
-    if (abs(camRelDeg) <= BODY_ALIGN_EXIT_DEG && (!pkt.found || abs(pkt.errX) <= CAM_ERR_DEADBAND * 2)) {
+    // Step 1: Wait until the pan servo finishes returning to 0 deg (straight ahead).
+    if (!_turret.atTarget()) {
         _motors.stop();
-        enterState(STATE_APPROACH);
+        _pulseStartMs = nowMs;
+        _pulseActive = false;
         return;
     }
 
-    // Pivot robot chassis in place toward the goal while servo tracks it.
-    int pivotSpeed = PIVOT_MIN_SPEED + (abs(totalDeg) * 3) / 2;
-    if (pivotSpeed > PIVOT_MAX_SPEED) pivotSpeed = PIVOT_MAX_SPEED;
+    // Step 2: Check fresh camera frames looking straight ahead.
+    if (gotNewFrame && pkt.found && pkt.area >= MIN_TRACK_AREA) {
+        if (abs(pkt.errX) <= ALIGN_EXIT_ERRX) {
+            _motors.stop();
+            _lastSeenMs = nowMs;
+            enterState(STATE_APPROACH);
+            return;
+        }
+        _alignDir = (pkt.errX > 0) ? 1 : -1;
+    }
 
-    if (totalDeg > 0) {
-        // Goal is to the RIGHT: turn right (left wheel forward, right wheel backward).
-        _motors.drive(pivotSpeed, -pivotSpeed);
+    // Step 3: Short pivot pulses + settle pauses so chassis never overshoots.
+    bool targetInView = pkt.found && (nowMs - _lastSeenMs < 250UL);
+    unsigned long onMs = targetInView ? ALIGN_FINE_PULSE_MS : ALIGN_PULSE_MS;
+    unsigned long elapsed = nowMs - _pulseStartMs;
+
+    if (_pulseActive) {
+        if (elapsed >= onMs) {
+            _motors.stop();
+            _pulseActive = false;
+            _pulseStartMs = nowMs;
+        } else {
+            int spd = targetInView ? PIVOT_MIN_SPEED : PIVOT_MAX_SPEED;
+            if (_alignDir > 0) {
+                _motors.drive(spd, -spd);
+            } else {
+                _motors.drive(-spd, spd);
+            }
+        }
     } else {
-        // Goal is to the LEFT: turn left (left wheel backward, right wheel forward).
-        _motors.drive(-pivotSpeed, pivotSpeed);
+        _motors.stop();
+        if (elapsed >= ALIGN_PAUSE_MS) {
+            _pulseActive = true;
+            _pulseStartMs = nowMs;
+        }
     }
 }
 
@@ -263,13 +290,15 @@ bool RobotController::isTargetCloseEnough(const CamPacket &pkt, int distCm) cons
 
 bool RobotController::isTargetFarEnoughToResume(const CamPacket &pkt, int distCm) const {
     (void)pkt;
-    return (distCm < 0) || (distCm >= RESUME_DIST_CM);
+    // Ignore transient -1 ultrasonic misses so the car never lunges into the goal after arriving.
+    return (distCm >= RESUME_DIST_CM);
 }
 
 void RobotController::updateLastKnownDir(const CamPacket &pkt) {
-    int totalSignal = _turret.getRelAngleDeg() + pkt.errX;
-    if (totalSignal != 0) {
-        _lastKnownDir = (totalSignal > 0) ? 1 : -1;
+    int frameDeg = (int)(((float)pkt.errX * (CAM_HFOV_DEG * 0.5f)) / 100.0f);
+    int totalDeg = _turret.getRelAngleDeg() + frameDeg;
+    if (totalDeg != 0) {
+        _lastKnownDir = (totalDeg > 0) ? 1 : -1;
     }
 }
 

@@ -56,14 +56,14 @@
 //
 // Tuning tip: Point the camera directly at the red goal and open Serial Monitor
 // (115200 baud) via the micro-USB MB board to read live centerRGB=(R,G,B)!
-#define RED_MIN_R          90
-#define RED_MIN_DIFF_G     35
-#define RED_MIN_DIFF_B     35
-#define RED_RATIO_PCT     145   // 145 means R must be at least 1.45x max(G, B)
+#define RED_MIN_R          120
+#define RED_MIN_DIFF_G     60
+#define RED_MIN_DIFF_B     60
+#define RED_RATIO_PCT     155   // 155 means R must be at least 1.55x max(G, B)
 
 // Minimum number of qualifying red pixels needed to count as a real target.
 // Filters out tiny reflections or noise specs.
-#define MIN_RED_AREA       35
+#define MIN_RED_AREA       45
 
 // Horizontal 2-pixel neighbor filter: only count a pixel as red if its
 // immediate left neighbor was also red. Kills single-pixel salt-and-pepper noise.
